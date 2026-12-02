@@ -1,0 +1,61 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: order-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+    sentinel:
+      transport:
+        dashboard: 127.0.0.1:8858 # Sentinel 控制台地址
+      eager: true # 启动即连接控制台，不等第一次请求
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000 # 连接超时 3s
+            read-timeout: 5000 # 读取超时 5s
+            logger-level: basic # 想看请求细节改成 full（配合 logging 级别）
+
+  # 数据源：只连自己的 cloud_order 库。用户信息必须通过 Feign 调 user-service 拿，
+  # 绝不能在这里直接 join cloud_user.t_user —— 那是跨服务共享数据库，微服务大忌
+  datasource:
+    url: jdbc:mysql://127.0.0.1:13306/cloud_order?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: root123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5 # 连接池 × 副本数 = MySQL 实际连接数，别用默认 10
+      minimum-idle: 2
+      connection-timeout: 3000
+      idle-timeout: 60000
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted # 实体里同名属性自动成为逻辑删除字段
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# 让 Feign 走 Sentinel 代理，fallback 才会生效（漏了这行 fallback 就是摆设）
+feign:
+  sentinel:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.example.orderservice.client: debug

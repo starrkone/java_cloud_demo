@@ -1,0 +1,46 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: user-service # ← 服务名，别的服务就是靠这个名字找它
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848 # Nacos 地址
+        # 命名空间/分组用默认即可（public / DEFAULT_GROUP）
+    # Nacos 2.x 需要额外的 gRPC 端口 9848，容器已映射
+
+  # 数据源：只连自己的 cloud_user 库，碰不到 cloud_order，守住微服务数据边界
+  datasource:
+    url: jdbc:mysql://127.0.0.1:13306/cloud_user?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: root123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5 # 小池即可：副本数 × 池大小 才是 MySQL 实际连接数
+      minimum-idle: 2
+      connection-timeout: 3000
+      idle-timeout: 60000
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted # 逻辑删除字段
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.alibaba.cloud.nacos: info

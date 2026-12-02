@@ -1,0 +1,17 @@
+# 构建产物
+target/
+*.class
+*.jar
+*.war
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# 日志与临时文件
+*.log
+logs/
+*.tmp

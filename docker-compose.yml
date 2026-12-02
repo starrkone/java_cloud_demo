@@ -1,0 +1,41 @@
+services:
+  nacos:
+    image: nacos/nacos-server:v2.4.3
+    container_name: nacos
+    environment:
+      MODE: standalone            # 单机模式，够本地玩
+      NACOS_AUTH_ENABLE: "false"  # 本地关掉鉴权，省得配 token
+    ports:
+      - "8848:8848"   # 控制台 + HTTP 接口
+      - "9848:9848"   # Nacos 2.x 客户端 gRPC 端口（必开，否则服务注册失败）
+      - "9849:9849"   # 2.x 集群间 gRPC，单机也建议映射
+    restart: unless-stopped
+
+  sentinel-dashboard:
+    image: bladex/sentinel-dashboard:1.8.8
+    container_name: sentinel-dashboard
+    platform: linux/amd64            # Apple Silicon 必需，该镜像只有 amd64
+    ports:
+      - "8858:8858"                  # 控制台，默认账号 sentinel / sentinel
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      TZ: Asia/Shanghai
+    ports:
+      - "13306:3306"                 # 宿主机 3306 已被本机 mysqld 占用，改用 13306
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --max-connections=200
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/init:/docker-entrypoint-initdb.d:ro   # 首次启动自动执行建表/种子数据
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
