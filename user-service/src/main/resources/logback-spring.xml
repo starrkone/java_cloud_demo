@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  统一日志配置，三个服务共用同一份内容：
+  服务名与端口通过 springProperty 从 application.yml 读取，因此不需要为每个服务各写一份。
+
+  格式解读：
+    时间 | 级别 | [服务名:端口] | [traceId] | [线程] 类名 - 消息
+  其中 [服务名:端口] 与接口返回体里的 servedBy 同义，能直接看出是哪台实例处理的；
+  [traceId] 是跨服务唯一标识，网关生成后一路透传，三个服务的日志可串成一条链路。
+
+  落盘开关：LOG_FILE_ENABLED=false 时只输出控制台（容器里应这样设，日志交给 docker logs）
+-->
+<configuration>
+
+    <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="app"/>
+    <springProperty scope="context" name="APP_PORT" source="server.port" defaultValue=""/>
+    <springProperty scope="context" name="LOG_DIR" source="logging.file.path" defaultValue="./logs"/>
+    <springProperty scope="context" name="LOG_FILE_ENABLED" source="logging.file.enabled" defaultValue="true"/>
+
+    <!-- 日志目录按服务名再分一层，避免三个服务同时运行时写同一个 app.log 互相打架 -->
+    <property name="SERVICE_LOG_DIR" value="${LOG_DIR}/${APP_NAME}"/>
+
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [${APP_NAME}:${APP_PORT}] [%X{traceId}] [%thread] %logger{40} - %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+    <if condition='property("LOG_FILE_ENABLED").equals("true")'>
+        <then>
+
+            <!-- 全量日志：INFO 及以上，日常排查主文件 -->
+            <appender name="APP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+                <file>${SERVICE_LOG_DIR}/app.log</file>
+                <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                    <fileNamePattern>${SERVICE_LOG_DIR}/app.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+                    <maxFileSize>50MB</maxFileSize>
+                    <maxHistory>15</maxHistory>
+                    <totalSizeCap>5GB</totalSizeCap>
+                </rollingPolicy>
+                <encoder>
+                    <pattern>${LOG_PATTERN}</pattern>
+                    <charset>UTF-8</charset>
+                </encoder>
+                <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+                    <level>INFO</level>
+                </filter>
+            </appender>
+
+            <!-- 错误日志：只留 WARN/ERROR，出问题先看这个，不会被 INFO 淹没 -->
+            <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+                <file>${SERVICE_LOG_DIR}/error.log</file>
+                <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                    <fileNamePattern>${SERVICE_LOG_DIR}/error.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+                    <maxFileSize>50MB</maxFileSize>
+                    <maxHistory>15</maxHistory>
+                    <totalSizeCap>5GB</totalSizeCap>
+                </rollingPolicy>
+                <encoder>
+                    <pattern>${LOG_PATTERN}</pattern>
+                    <charset>UTF-8</charset>
+                </encoder>
+                <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+                    <level>WARN</level>
+                </filter>
+            </appender>
+
+            <!-- 异步包装：业务线程只把日志丢进队列就返回，写盘由独立线程完成，不拖慢接口 -->
+            <appender name="ASYNC_APP" class="ch.qos.logback.classic.AsyncAppender">
+                <queueSize>1024</queueSize>
+                <discardingThreshold>0</discardingThreshold>
+                <neverBlock>true</neverBlock>
+                <appender-ref ref="APP_FILE"/>
+            </appender>
+
+            <appender name="ASYNC_ERROR" class="ch.qos.logback.classic.AsyncAppender">
+                <queueSize>1024</queueSize>
+                <discardingThreshold>0</discardingThreshold>
+                <neverBlock>true</neverBlock>
+                <appender-ref ref="ERROR_FILE"/>
+            </appender>
+
+            <root level="INFO">
+                <appender-ref ref="ASYNC_APP"/>
+                <appender-ref ref="ASYNC_ERROR"/>
+            </root>
+
+        </then>
+    </if>
+
+</configuration>

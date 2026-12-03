@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
@@ -28,6 +30,8 @@ import java.util.Map;
 @RequestMapping("/api/order")
 @Tag(name = "订单接口", description = "下单接口。用户信息经 OpenFeign 调 user-service 获取，不做跨库关联")
 public class OrderController {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderController.class);
 
     private final UserClient userClient;
     private final DiscoveryClient discoveryClient;
@@ -53,6 +57,8 @@ public class OrderController {
     @GetMapping("/{userId}")
     public Map<String, Object> create(
             @Parameter(description = "用户 ID", example = "1") @PathVariable("userId") Long userId) {
+        log.info("收到下单请求 userId={}", userId);
+
         // 这一行看起来是本地方法调用，实际是一次跨服务的 HTTP 请求
         Map<String, Object> user = userClient.getById(userId);
 
@@ -60,7 +66,9 @@ public class OrderController {
 
         // 用户不存在、或 user-service 已熔断降级时，都不允许盲写订单
         if (user == null || user.get("error") != null || Boolean.TRUE.equals(user.get("degraded"))) {
-            order.put("error", user != null && Boolean.TRUE.equals(user.get("degraded"))
+            boolean degraded = user != null && Boolean.TRUE.equals(user.get("degraded"));
+            log.warn("拒绝下单 userId={} 原因={}", userId, degraded ? "user-service 已降级" : "用户不存在");
+            order.put("error", degraded
                     ? "用户服务不可用（已降级），暂不创建订单"
                     : "用户不存在，拒绝下单");
             order.put("userId", userId);
@@ -90,6 +98,8 @@ public class OrderController {
         order.put("threadName", Thread.currentThread().getName());
 
         order.put("servedBy", "order-service:" + serverPort);
+        log.info("下单成功 userId={} orderId={} amount={}", userId, entity.getOrderNo(),
+                saved != null ? saved.getAmount() : entity.getAmount());
         return order;
     }
 

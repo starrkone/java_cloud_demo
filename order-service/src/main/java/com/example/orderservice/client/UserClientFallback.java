@@ -1,5 +1,7 @@
 package com.example.orderservice.client;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -14,8 +16,11 @@ import java.util.Map;
 @Component
 public class UserClientFallback implements UserClient {
 
+    private static final Logger log = LoggerFactory.getLogger(UserClientFallback.class);
+
     @Override
     public Map<String, Object> getById(Long id) {
+        log.warn("user-service 调用失败，触发降级兜底 id={}", id);
         Map<String, Object> fallback = new LinkedHashMap<>();
         fallback.put("id", id);
         fallback.put("name", "未知用户(降级)");

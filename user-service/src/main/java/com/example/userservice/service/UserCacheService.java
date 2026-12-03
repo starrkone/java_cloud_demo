@@ -3,6 +3,8 @@ package com.example.userservice.service;
 import com.example.userservice.entity.User;
 import com.example.userservice.mapper.UserMapper;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,8 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 @Service
 public class UserCacheService {
+
+    private static final Logger log = LoggerFactory.getLogger(UserCacheService.class);
 
     private static final String KEY_PREFIX = "user:info:";
 
@@ -57,9 +61,11 @@ public class UserCacheService {
         if (cached != null) {
             // 命中空值标记：说明之前查过、库里确实没有，直接返回，不再打数据库
             if (NULL_MARKER.equals(cached)) {
+                log.info("缓存命中空值标记 id={}，直接返回不查库（防穿透生效）", id);
                 return new UserView(notFoundFields(id), servedBy(true), true);
             }
             if (cached instanceof Map<?, ?> cachedMap) {
+                log.info("缓存命中 id={}", id);
                 Map<String, Object> fields = new LinkedHashMap<>();
                 fields.put("id", cachedMap.get("id"));
                 fields.put("name", cachedMap.get("name"));
@@ -71,16 +77,20 @@ public class UserCacheService {
             }
         }
 
+        log.info("缓存未命中 id={}，回源数据库", id);
         User user = userMapper.selectById(id);
         if (user == null) {
             // 穿透防护：不存在的数据也缓存一个短 TTL 标记
             redisTemplate.opsForValue().set(key, NULL_MARKER, NULL_TTL);
+            log.info("用户不存在，缓存空值标记 id={} ttl={}s", id, NULL_TTL.toSeconds());
             return new UserView(notFoundFields(id), servedBy(false), false);
         }
 
         // 缓存里只放业务字段；servedBy / threadName / time 这类运行时字段一律不入缓存
         Map<String, Object> fields = toFields(user);
-        redisTemplate.opsForValue().set(key, fields, ttlWithJitter());
+        Duration ttl = ttlWithJitter();
+        redisTemplate.opsForValue().set(key, fields, ttl);
+        log.info("回填缓存 id={} ttl={}s（含 0~{}s 抖动）", id, ttl.toSeconds(), TTL_JITTER_SECONDS);
 
         return new UserView(fields, servedBy(false), false);
     }
@@ -88,6 +98,7 @@ public class UserCacheService {
     /** 写侧：更库之后删缓存，绝不能反过来 */
     public void evict(Long id) {
         redisTemplate.delete(KEY_PREFIX + id);
+        log.info("删除缓存 id={}，下次读取会重新回填最新值", id);
     }
 
     private Map<String, Object> toFields(User user) {

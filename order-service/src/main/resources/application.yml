@@ -65,6 +65,15 @@ management:
     health:
       show-details: always
 
+# 日志：格式与落盘策略都在 logback-spring.xml 里，这里只调级别和开关
 logging:
   level:
-    com.example.orderservice.client: debug
+    root: INFO
+    com.example.orderservice: INFO
+    com.example.orderservice.client: debug # Feign 调用细节
+    # SQL 日志默认关闭（噪音大），排查时用 SQL_LOG_ENABLED=true 打开
+    com.example.orderservice.mapper: ${SQL_LOG_LEVEL:OFF}
+  file:
+    # 容器里应设 LOG_FILE_ENABLED=false：文件随容器销毁，日志交给 docker logs 收集
+    enabled: ${LOG_FILE_ENABLED:true}
+    path: ${LOG_PATH:./logs}

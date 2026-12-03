@@ -41,6 +41,13 @@ springdoc:
       - name: 订单服务
         url: /api/order/v3/api-docs
 
+# 日志：格式与落盘策略都在 logback-spring.xml 里，这里只调级别和开关
 logging:
   level:
+    root: INFO
+    com.example.gateway: INFO
     org.springframework.cloud.gateway: info
+  file:
+    # 容器里应设 LOG_FILE_ENABLED=false：文件随容器销毁，日志交给 docker logs 收集
+    enabled: ${LOG_FILE_ENABLED:true}
+    path: ${LOG_PATH:./logs}
