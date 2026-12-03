@@ -47,6 +47,15 @@ feign:
   sentinel:
     enabled: true
 
+# API 文档：挂在 /api/order 前缀下，复用网关已有的 Path=/api/order/** 路由
+springdoc:
+  api-docs:
+    path: /api/order/v3/api-docs
+    enabled: ${DOCS_ENABLED:true}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${DOCS_ENABLED:true}
+
 management:
   endpoints:
     web:

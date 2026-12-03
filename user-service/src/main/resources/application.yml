@@ -45,6 +45,16 @@ mybatis-plus:
       logic-delete-value: 1
       logic-not-delete-value: 0
 
+# API 文档：路径特意挂在 /api/user 前缀下，这样网关已有的 Path=/api/user/** 路由
+# 就能把文档请求转发过来。若保持默认 /v3/api-docs，网关匹配不上，聚合文档会是空的
+springdoc:
+  api-docs:
+    path: /api/user/v3/api-docs
+    enabled: ${DOCS_ENABLED:true} # 生产设 DOCS_ENABLED=false 即可关闭，无需改代码
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${DOCS_ENABLED:true}
+
 management:
   endpoints:
     web:

@@ -29,6 +29,18 @@ management:
     health:
       show-details: always
 
+# API 文档聚合：网关自己不产生业务文档，只把各服务的 api-docs 列进右上角下拉框
+# 两个服务的文档路径都挂在 /api/xxx 前缀下，正好落在上面已有的业务路由里，无需新增网关路由
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true # 隐藏 springdoc 自带的 petstore 示例，避免混淆
+    urls:
+      - name: 用户服务
+        url: /api/user/v3/api-docs
+      - name: 订单服务
+        url: /api/order/v3/api-docs
+
 logging:
   level:
     org.springframework.cloud.gateway: info

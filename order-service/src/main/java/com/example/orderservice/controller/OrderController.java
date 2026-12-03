@@ -4,6 +4,11 @@ import com.example.orderservice.client.UserClient;
 import com.example.orderservice.entity.Order;
 import com.example.orderservice.mapper.OrderMapper;
 
+import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
@@ -21,6 +26,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/order")
+@Tag(name = "订单接口", description = "下单接口。用户信息经 OpenFeign 调 user-service 获取，不做跨库关联")
 public class OrderController {
 
     private final UserClient userClient;
@@ -41,8 +47,12 @@ public class OrderController {
      * 用户信息必须走远程调用拿，本地库里只有 user_id 这个逻辑外键。
      * 访问：http://localhost:8081/api/order/1
      */
+    @Operation(summary = "下单",
+            description = "先通过 Feign 校验用户是否存在，通过后落库到 cloud_order.t_order 并回查真实值。"
+                    + "用户不存在或 user-service 已熔断降级时拒绝下单，返回 200 且带 error 字段，不产生脏订单。")
     @GetMapping("/{userId}")
-    public Map<String, Object> create(@PathVariable("userId") Long userId) {
+    public Map<String, Object> create(
+            @Parameter(description = "用户 ID", example = "1") @PathVariable("userId") Long userId) {
         // 这一行看起来是本地方法调用，实际是一次跨服务的 HTTP 请求
         Map<String, Object> user = userClient.getById(userId);
 
@@ -87,6 +97,7 @@ public class OrderController {
      * 观察点1：Feign 客户端 Bean 到底是什么类 —— 一个动态生成的代理类。
      * 访问：http://localhost:8081/api/order/proxy-info
      */
+    @Hidden // 诊断接口，暴露代理实现类名，不纳入对外文档
     @GetMapping("/proxy-info")
     public Map<String, Object> proxyInfo() {
         Map<String, Object> info = new LinkedHashMap<>();
@@ -101,6 +112,7 @@ public class OrderController {
      * 观察点2：从注册中心看 user-service 有几个实例、地址是什么。
      * 访问：http://localhost:8081/api/order/instances
      */
+    @Hidden // 诊断接口，暴露内网实例地址，不纳入对外文档
     @GetMapping("/instances")
     public List<Map<String, Object>> instances() {
         List<ServiceInstance> list = discoveryClient.getInstances("user-service");

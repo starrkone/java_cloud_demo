@@ -46,6 +46,14 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+
+        <!-- API 文档聚合：网关是 WebFlux 栈，必须用 webflux-ui。
+             若误用 webmvc-ui 会引入 spring-boot-starter-web，与 Gateway 直接冲突启动失败 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
+            <version>2.5.0</version>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>

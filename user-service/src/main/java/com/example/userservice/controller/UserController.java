@@ -4,6 +4,10 @@ import com.example.userservice.entity.User;
 import com.example.userservice.mapper.UserMapper;
 import com.example.userservice.service.UserCacheService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +31,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/user")
+@Tag(name = "用户接口", description = "用户查询与更新。读接口走 Redis 旁路缓存，写接口先更库再删缓存")
 public class UserController {
 
     private final UserMapper userMapper;
@@ -43,8 +48,13 @@ public class UserController {
     /**
      * 查用户：cacheHit=false 表示走了数据库，true 表示命中缓存。
      */
+    @Operation(summary = "查询用户",
+            description = "Cache-Aside：先查 Redis，未命中再查库并回填缓存。"
+                    + "cacheHit 标识是否命中缓存，servedBy 末尾带 _redis 表示数据来自缓存。"
+                    + "用户不存在时返回 200 且带 error 字段，同时缓存 60 秒空值以防穿透。")
     @GetMapping("/{id}")
-    public Map<String, Object> getById(@PathVariable("id") Long id) {
+    public Map<String, Object> getById(
+            @Parameter(description = "用户 ID", example = "1") @PathVariable("id") Long id) {
         UserCacheService.UserView view = userCacheService.getById(id);
 
         Map<String, Object> result = new LinkedHashMap<>(view.fields());
@@ -59,8 +69,14 @@ public class UserController {
      * 改用户：先更库，再删缓存。删完缓存后下一次读会重新回填最新值。
      * 请求体只需给要改的字段，如 {"name":"张三","level":"VIP"}。
      */
+    @Operation(summary = "更新用户",
+            description = "先更新数据库，再删除缓存（顺序不可颠倒，否则旧值会被回填成长期脏数据）。"
+                    + "请求体只需传要修改的字段，未传的字段保持原值；"
+                    + "虽然文档按实体结构展示，但实际只采纳 name / level / age 三个字段。")
     @PutMapping("/{id}")
-    public Map<String, Object> update(@PathVariable("id") Long id, @RequestBody User body) {
+    public Map<String, Object> update(
+            @Parameter(description = "用户 ID", example = "1") @PathVariable("id") Long id,
+            @RequestBody User body) {
         User user = userMapper.selectById(id);
 
         Map<String, Object> result = new LinkedHashMap<>();
