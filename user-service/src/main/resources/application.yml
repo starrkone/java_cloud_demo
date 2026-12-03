@@ -14,8 +14,9 @@ spring:
   # 数据源：只连自己的 cloud_user 库，碰不到 cloud_order，守住微服务数据边界
   datasource:
     url: jdbc:mysql://127.0.0.1:13306/cloud_user?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: root123
+    # 账号密码走环境变量：公开仓库里不留真实口令，部署时注入 DB_USER / DB_PASSWORD
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root123}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 5 # 小池即可：副本数 × 池大小 才是 MySQL 实际连接数

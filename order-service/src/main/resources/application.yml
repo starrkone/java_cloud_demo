@@ -24,8 +24,9 @@ spring:
   # 绝不能在这里直接 join cloud_user.t_user —— 那是跨服务共享数据库，微服务大忌
   datasource:
     url: jdbc:mysql://127.0.0.1:13306/cloud_order?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: root123
+    # 账号密码走环境变量：公开仓库里不留真实口令，部署时注入 DB_USER / DB_PASSWORD
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root123}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 5 # 连接池 × 副本数 = MySQL 实际连接数，别用默认 10
