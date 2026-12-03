@@ -23,6 +23,19 @@ spring:
       connection-timeout: 3000
       idle-timeout: 60000
 
+  # 缓存：Spring Boot 3 的路径是 spring.data.redis，不是老版本的 spring.redis
+  # 写错路径不会报错，只会静默连默认 localhost:6379，排查起来很费劲
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 16379
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 4
+          min-idle: 0
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true

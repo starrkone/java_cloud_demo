@@ -37,5 +37,16 @@ services:
       - ./sql/init:/docker-entrypoint-initdb.d:ro   # 首次启动自动执行建表/种子数据
     restart: unless-stopped
 
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "16379:6379"                 # 沿用避让风格，不占宿主机默认 6379
+    command: ["redis-server", "--appendonly", "yes"]   # 开 AOF，重启后缓存不至于全丢
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
 volumes:
   mysql-data:
+  redis-data:
