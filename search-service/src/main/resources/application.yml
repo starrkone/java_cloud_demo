@@ -1,0 +1,87 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: search-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+    sentinel:
+      transport:
+        dashboard: 127.0.0.1:8858
+      eager: true
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 10000 # 全量同步要分页拉商品，读超时给足一点
+            logger-level: basic
+
+  # Elasticsearch 连接：本服务只读 ES，不写 MySQL —— 这是 CQRS 的读侧。
+  # ES 是 product-service 里 MySQL 数据的只读副本。索引数据的来源有两路：
+  #   1. CDC（主）：MySQL binlog → Debezium → Kafka → 本服务的 ProductCdcListener
+  #   2. 全量同步 / 手动补偿（兜底）：Feign 拉 product-service 分页接口重建索引
+  elasticsearch:
+    uris: ${ES_URIS:http://127.0.0.1:19200}
+    connection-timeout: 3s
+    socket-timeout: 10s
+
+  # Kafka 消费端（Phase 3）：订阅 Debezium 捕获的 binlog 变更事件来维护索引。
+  # 消费组固定，重启后从上次提交的 offset 继续，不会漏事件也不会重复消费整批。
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:127.0.0.1:19092}
+    consumer:
+      group-id: search-service-cdc
+      auto-offset-reset: earliest # 新消费组从最早位置读，避免漏掉已积压的事件
+      enable-auto-commit: false # 交给容器在「处理成功」后提交，避免处理失败也把 offset 推走
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        max.poll.records: 200
+    listener:
+      # 单条处理完再提交 offset：宁可重复消费（索引写入是幂等的），也不要丢事件
+      ack-mode: record
+
+# CDC 订阅配置。topic 名由 Debezium 的 topic.prefix + 库名 + 表名拼成
+# （connector 里配的 topic.prefix=clouddb、库 cloud_product、表 t_product）
+cdc:
+  enabled: ${CDC_ENABLED:true}
+  topic: ${CDC_TOPIC:clouddb.cloud_product.t_product}
+
+# 让 Feign 走 Sentinel 代理，fallback 才会生效
+feign:
+  sentinel:
+    enabled: true
+
+# API 文档挂在 /api/search 前缀下，复用网关的 Path=/api/search/** 路由
+springdoc:
+  api-docs:
+    path: /api/search/v3/api-docs
+    enabled: ${DOCS_ENABLED:true}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${DOCS_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# 日志：格式与落盘策略都在 logback-spring.xml 里，这里只调级别和开关
+logging:
+  level:
+    root: INFO
+    com.example.searchservice: INFO
+    com.example.searchservice.client: debug # Feign 调用细节
+    # ES 客户端自身日志很吵，只留 WARN
+    tracer: WARN
+  file:
+    enabled: ${LOG_FILE_ENABLED:true}
+    path: ${LOG_PATH:./logs}

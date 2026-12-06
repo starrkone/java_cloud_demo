@@ -1,0 +1,86 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: product-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+    sentinel:
+      transport:
+        dashboard: 127.0.0.1:8858
+      eager: true
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000 # 双写是旁路动作，不能拖慢主写流程，超时给短一点
+            logger-level: basic
+
+  # 数据源：只连自己的 cloud_product 库。
+  # 这是商品的权威数据（source of truth），下单取价、扣库存都以这里为准，
+  # 后续 Elasticsearch 只是这份数据的只读副本，绝不能反向从 ES 读价格下单
+  datasource:
+    url: jdbc:mysql://127.0.0.1:13306/cloud_product?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    # 账号密码走环境变量：公开仓库里不留真实口令，部署时注入 DB_USER / DB_PASSWORD
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+      connection-timeout: 3000
+      idle-timeout: 60000
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# Phase 2「双写」配置 —— Phase 3 起停用，保留注释作回滚参考。
+# 索引改由 CDC 维护，product-service 不再发起 Feign 调用，也不再主动推索引。
+#
+# 让 Feign 走 Sentinel 代理，fallback 才会生效
+# feign:
+#   sentinel:
+#     enabled: true
+#
+# search:
+#   dual-write:
+#     enabled: ${SEARCH_DUAL_WRITE:false}
+
+# API 文档挂在 /api/product 前缀下，复用网关已有的 Path=/api/product/** 路由
+springdoc:
+  api-docs:
+    path: /api/product/v3/api-docs
+    enabled: ${DOCS_ENABLED:true}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${DOCS_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# 日志：格式与落盘策略都在 logback-spring.xml 里，这里只调级别和开关
+logging:
+  level:
+    root: INFO
+    com.example.productservice: INFO
+    # SQL 日志默认关闭（噪音大），排查时用 SQL_LOG_LEVEL=DEBUG 打开
+    com.example.productservice.mapper: ${SQL_LOG_LEVEL:OFF}
+  file:
+    enabled: ${LOG_FILE_ENABLED:true}
+    path: ${LOG_PATH:./logs}

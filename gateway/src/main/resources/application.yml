@@ -19,6 +19,14 @@ spring:
           uri: lb://user-service
           predicates:
             - Path=/api/user/**
+        - id: product-service
+          uri: lb://product-service
+          predicates:
+            - Path=/api/product/**
+        - id: search-service
+          uri: lb://search-service
+          predicates:
+            - Path=/api/search/**
 
 management:
   endpoints:
@@ -40,6 +48,10 @@ springdoc:
         url: /api/user/v3/api-docs
       - name: 订单服务
         url: /api/order/v3/api-docs
+      - name: 商品服务
+        url: /api/product/v3/api-docs
+      - name: 检索服务
+        url: /api/search/v3/api-docs
 
 # 日志：格式与落盘策略都在 logback-spring.xml 里，这里只调级别和开关
 logging:
