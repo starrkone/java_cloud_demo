@@ -21,12 +21,27 @@ spec:
           env:
             - name: SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR
               value: nacos:8848
+            # 缓存地址：yml 里写死 127.0.0.1:16379，集群内必须指向 redis Service
+            - name: SPRING_DATA_REDIS_HOST
+              value: redis
+            - name: SPRING_DATA_REDIS_PORT
+              value: "6379"
+            # yml 里写死 127.0.0.1:13306（宿主机端口），集群内走 mysql Service 的 3306
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:mysql://mysql:3306/cloud_user?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+            - name: DB_USER
+              value: root
+            - name: DB_PASSWORD
+              value: root123
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
             - name: SERVER_SHUTDOWN
               value: graceful
             - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
               value: 30s
+            # 容器内文件日志随 Pod 销毁，统一关掉，交给 kubectl logs 收集
+            - name: LOG_FILE_ENABLED
+              value: "false"
           ports:
             - name: http
               containerPort: 8082
@@ -91,12 +106,21 @@ spec:
               value: nacos:8848
             - name: SPRING_CLOUD_SENTINEL_TRANSPORT_DASHBOARD
               value: sentinel-dashboard:8858
+            # yml 里写死 127.0.0.1:13306（宿主机端口），集群内走 mysql Service 的 3306
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:mysql://mysql:3306/cloud_order?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+            - name: DB_USER
+              value: root
+            - name: DB_PASSWORD
+              value: root123
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
             - name: SERVER_SHUTDOWN
               value: graceful
             - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
               value: 30s
+            - name: LOG_FILE_ENABLED
+              value: "false"
           ports:
             - name: http
               containerPort: 8081
@@ -167,6 +191,8 @@ spec:
               value: graceful
             - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
               value: 30s
+            - name: LOG_FILE_ENABLED
+              value: "false"
           ports:
             - name: http
               containerPort: 9000
@@ -207,3 +233,159 @@ spec:
     - port: 9000
       targetPort: http
       nodePort: 30900
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product-service
+  namespace: cloud-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: product-service
+  template:
+    metadata:
+      labels:
+        app: product-service
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: product-service
+          image: cloud-demo/product-service:0.0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR
+              value: nacos:8848
+            # yml 里写死 127.0.0.1:13306（宿主机端口），集群内走 mysql Service 的 3306
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:mysql://mysql:3306/cloud_product?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+            - name: DB_USER
+              value: root
+            - name: DB_PASSWORD
+              value: root123
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: SERVER_SHUTDOWN
+              value: graceful
+            - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
+              value: 30s
+            - name: LOG_FILE_ENABLED
+              value: "false"
+          ports:
+            - name: http
+              containerPort: 8083
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: product-service
+  namespace: cloud-demo
+spec:
+  selector:
+    app: product-service
+  ports:
+    - port: 8083
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search-service
+  namespace: cloud-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: search-service
+  template:
+    metadata:
+      labels:
+        app: search-service
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: search-service
+          image: cloud-demo/search-service:0.0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR
+              value: nacos:8848
+            - name: SPRING_CLOUD_SENTINEL_TRANSPORT_DASHBOARD
+              value: sentinel-dashboard:8858
+            # 读侧存储与 CDC 事件总线：yml 默认指向宿主机 19200 / 19092
+            - name: ES_URIS
+              value: http://elasticsearch:9200
+            - name: KAFKA_BOOTSTRAP
+              value: kafka:9092
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: SERVER_SHUTDOWN
+              value: graceful
+            - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
+              value: 30s
+            - name: LOG_FILE_ENABLED
+              value: "false"
+          ports:
+            - name: http
+              containerPort: 8084
+            - name: sentinel
+              containerPort: 8719
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: search-service
+  namespace: cloud-demo
+spec:
+  selector:
+    app: search-service
+  ports:
+    - port: 8084
+      targetPort: http
