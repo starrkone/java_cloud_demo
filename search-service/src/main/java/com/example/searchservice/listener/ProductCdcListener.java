@@ -1,7 +1,10 @@
 package com.example.searchservice.listener;
 
+import com.example.searchservice.exception.CdcProcessingException;
+import com.example.searchservice.exception.InvalidCdcEventException;
 import com.example.searchservice.service.ProductSearchService;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,7 +51,7 @@ public class ProductCdcListener {
         String message = record.value();
         if (message == null || message.isBlank()) {
             // tombstone（key 对应的空值消息），ExtractNewRecordState 已配 drop.tombstones，
-            // 正常不会出现，兜底忽略
+            // 正常不会出现；即使出现也没有可索引的数据，视为成功消费。
             return;
         }
 
@@ -71,31 +74,48 @@ public class ProductCdcListener {
             }
 
             if (row == null || row.isNull()) {
-                log.warn("CDC 事件缺少行数据，跳过 partition={} offset={}", record.partition(), record.offset());
-                return;
+                throw new InvalidCdcEventException(
+                        "CDC 事件缺少行数据 partition=" + record.partition()
+                                + " offset=" + record.offset());
             }
 
             JsonNode idNode = row.get("id");
-            if (idNode == null || idNode.isNull()) {
-                log.warn("CDC 事件缺少主键 id，跳过 partition={} offset={}", record.partition(), record.offset());
-                return;
+            if (idNode == null || idNode.isNull() || !idNode.canConvertToLong() || idNode.asLong() <= 0) {
+                throw new InvalidCdcEventException(
+                        "CDC 事件缺少有效主键 id partition=" + record.partition()
+                                + " offset=" + record.offset());
             }
             Long id = idNode.asLong();
 
             if (deleted) {
                 productSearchService.deleteFromCdc(id);
             } else {
-                Map<String, Object> rowMap = objectMapper.convertValue(row, ROW_TYPE);
+                Map<String, Object> rowMap;
+                try {
+                    rowMap = objectMapper.convertValue(row, ROW_TYPE);
+                } catch (IllegalArgumentException e) {
+                    throw new InvalidCdcEventException(
+                            "CDC 商品行无法转换 partition=" + record.partition()
+                                    + " offset=" + record.offset(), e);
+                }
                 productSearchService.indexFromCdc(rowMap);
             }
 
             log.info("CDC 事件处理完成 op={} id={} partition={} offset={}",
                     deleted ? "delete" : "upsert", id, record.partition(), record.offset());
+        } catch (InvalidCdcEventException e) {
+            // 不可恢复消息由错误处理器直接投递到 DLT。
+            throw e;
+        } catch (JsonProcessingException e) {
+            // JSON 格式错误重试不会成功，直接进入 DLT。
+            throw new InvalidCdcEventException(
+                    "CDC 消息无法解析 partition=" + record.partition()
+                            + " offset=" + record.offset(), e);
         } catch (Exception e) {
-            // 不抛出：抛出会触发容器反复重投，索引写入又失败只会阻塞整个分区。
-            // 索引是「可以重建」的派生数据，记错后由全量同步兜底修复即可。
-            log.error("CDC 事件处理失败 partition={} offset={} 原因={} 原文={}",
-                    record.partition(), record.offset(), e.toString(), message);
+            // Elasticsearch 超时、连接失败等临时故障交给错误处理器重试。
+            throw new CdcProcessingException(
+                    "CDC 事件处理失败 partition=" + record.partition()
+                            + " offset=" + record.offset(), e);
         }
     }
 

@@ -50,6 +50,7 @@ spring:
 cdc:
   enabled: ${CDC_ENABLED:true}
   topic: ${CDC_TOPIC:clouddb.cloud_product.t_product}
+  dlt-topic: ${CDC_DLT_TOPIC:clouddb.cloud_product.t_product-dlt}
 
 # 让 Feign 走 Sentinel 代理，fallback 才会生效
 feign:

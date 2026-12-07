@@ -105,14 +105,11 @@ public class ProductSearchService {
 
     /** CDC 删除：binlog 里的 DELETE 事件 */
     public void deleteFromCdc(Long id) {
-        try {
-            ensureIndex();
-            operations.delete(String.valueOf(id), ProductDoc.class);
-            log.info("CDC 索引删除 id={}", id);
-        } catch (Exception e) {
-            // 文档本来就不在也算删除成功，CDC 重放时不该因为「删了两次」报错
-            log.warn("CDC 索引删除失败（视为已删除）id={} 原因={}", id, e.toString());
-        }
+        ensureIndex();
+        // ES 的 delete 对不存在的文档是幂等成功；连接失败等真实异常必须向上抛出，
+        // 交给 Kafka 错误处理器重试或投递到 DLT，不能在此静默提交 offset。
+        operations.delete(String.valueOf(id), ProductDoc.class);
+        log.info("CDC 索引删除 id={}", id);
     }
 
     /**
