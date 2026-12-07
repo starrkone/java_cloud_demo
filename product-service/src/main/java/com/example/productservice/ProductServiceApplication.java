@@ -3,8 +3,6 @@ package com.example.productservice;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
-// Phase 2 双写已停用（索引改由 CDC 维护），product-service 不再有出站 Feign 调用：
-// import org.springframework.cloud.openfeign.EnableFeignClients;
 
 /**
  * 商品服务（product-service）。
@@ -17,7 +15,6 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
  */
 @SpringBootApplication
 @EnableDiscoveryClient
-// @EnableFeignClients  // Phase 2 双写已停用
 public class ProductServiceApplication {
 
     public static void main(String[] args) {

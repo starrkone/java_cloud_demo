@@ -8,8 +8,6 @@ import com.example.productservice.entity.Product;
 import com.example.productservice.exception.InsufficientStockException;
 import com.example.productservice.mapper.ProductMapper;
 import com.example.productservice.service.ProductService;
-// Phase 2 双写已停用（索引改由 CDC 维护），保留 import 作参考：
-// import com.example.productservice.service.SearchSyncService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -52,8 +50,6 @@ public class ProductController {
 
     private final ProductMapper productMapper;
     private final ProductService productService;
-    // Phase 2 双写已停用（索引改由 CDC 维护）：
-    // private final SearchSyncService searchSyncService;
 
     @Value("${server.port}")
     private int serverPort;
@@ -61,7 +57,6 @@ public class ProductController {
     public ProductController(ProductMapper productMapper, ProductService productService) {
         this.productMapper = productMapper;
         this.productService = productService;
-        // this.searchSyncService = searchSyncService;
     }
 
     @Operation(summary = "查询商品", description = "按 ID 查询商品详情，返回价格与库存的实时值")
@@ -124,8 +119,6 @@ public class ProductController {
         productMapper.insert(body);
         log.info("新增商品 id={} name={} price={} stock={}",
                 body.getId(), body.getName(), body.getPrice(), body.getStock());
-        // Phase 2 双写已停用：变更由 CDC（binlog → Debezium → Kafka）异步同步到索引
-        // searchSyncService.index(body);
         Map<String, Object> result = new LinkedHashMap<>(toView(body));
         result.put("created", true);
         result.put("servedBy", servedBy());
@@ -175,8 +168,6 @@ public class ProductController {
 
         log.info("更新商品 id={} name={} price={} stock={} status={}",
                 product.getId(), product.getName(), product.getPrice(), product.getStock(), product.getStatus());
-        // Phase 2 双写已停用：变更由 CDC 异步同步到索引
-        // searchSyncService.index(product);
         result.putAll(toView(product));
         result.put("updated", true);
         result.put("servedBy", servedBy());
@@ -190,10 +181,6 @@ public class ProductController {
             @Parameter(description = "商品 ID", example = "1") @PathVariable("id") Long id) {
         int affected = productMapper.deleteById(id);
         log.info("删除商品 id={} affected={}", id, affected);
-        // Phase 2 双写已停用：逻辑删除也是一条 UPDATE，同样会被 CDC 捕获
-        // if (affected > 0) {
-        //     searchSyncService.delete(id);
-        // }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", id);
         result.put("deleted", affected > 0);

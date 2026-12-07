@@ -63,7 +63,7 @@
             <artifactId>spring-boot-starter-data-elasticsearch</artifactId>
         </dependency>
 
-        <!-- Kafka 消费端：Phase 3 起索引数据来自 CDC 事件，不再依赖 product-service 双写 -->
+        <!-- Kafka 消费端：索引数据来自 CDC 事件（MySQL binlog → Debezium → Kafka） -->
         <dependency>
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>

@@ -40,28 +40,6 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <!--
-          Phase 2「双写」依赖 —— Phase 3 起停用，保留注释作回滚参考。
-          索引改由 CDC 维护（binlog → Debezium → Kafka），product-service 不再发起
-          Feign 调用，因此 OpenFeign / LoadBalancer / Sentinel 都不需要了。
-          如需回退到双写，取消下面整段注释即可。
-
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-openfeign</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.alibaba.cloud</groupId>
-            <artifactId>spring-cloud-starter-alibaba-sentinel</artifactId>
-        </dependency>
-        -->
-
         <!-- Spring Boot 3 专用 starter -->
         <dependency>
             <groupId>com.baomidou</groupId>

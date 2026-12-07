@@ -10,7 +10,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  *
  * CQRS 的「读侧」：
  *   - 只读 Elasticsearch，不连 MySQL，不承担任何写职责
- *   - 数据来源：product-service 的 MySQL 权威数据，经「全量同步 + 双写」喂进来
+ *   - 数据来源：CDC（MySQL binlog → Debezium → Kafka）实时喂入，POST /api/search/sync 可全量重建
  *   - ES 不可用时降级：Feign 回查 product-service 的分页接口，保证检索不整体挂掉
  *
  * 为什么读写要分开：

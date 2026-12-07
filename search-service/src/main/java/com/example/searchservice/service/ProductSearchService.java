@@ -85,31 +85,11 @@ public class ProductSearchService {
         }
     }
 
-    // ===== Phase 2 双写接收端 —— Phase 3 起停用，保留注释作参考 =====
-    // 索引写入现在只由 indexFromCdc / deleteFromCdc（CDC 消费）与 ProductSyncService.fullSync（兜底）驱动。
-    //
-    // /** 单文档写入：双写时调这里 */
-    // public Map<String, Object> index(Map<String, Object> body) {
-    //     ensureIndex();
-    //     ProductDoc doc = toDoc(body);
-    //     operations.save(doc);
-    //     refreshIndex();
-    //
-    //     Map<String, Object> result = new LinkedHashMap<>();
-    //     result.put("indexed", true);
-    //     result.put("id", doc.getId());
-    //     result.put("index", "product");
-    //     result.put("servedBy", servedBy());
-    //     log.info("索引写入成功 id={} name={}", doc.getId(), doc.getName());
-    //     return result;
-    // }
-
     /**
      * CDC 写入：Debezium 捕获到的 MySQL 行变更，直接落索引。
      *
-     * 和 index() 的区别是「不强制 refresh」：
-     *   index() 服务于同步调用（写完马上要能搜到），CDC 是异步链路，
-     *   延迟本来就由 Kafka 消费位点决定，再多一次刷盘只会拖慢吞吐。
+     * 刻意不强制 refresh：CDC 是异步链路，延迟本来就由 Kafka 消费位点决定，
+     * 每条事件再刷一次盘只会拖慢吞吐；全量同步会在结尾统一刷新一次。
      * 入参是数据库行（snake_case 列名），不是 product-service 的商品视图。
      */
     public void indexFromCdc(Map<String, Object> row) {
@@ -166,26 +146,6 @@ public class ProductSearchService {
         return sb.toString();
     }
 
-    // /** 单文档删除：双写时调这里 */
-    // public Map<String, Object> delete(Long id) {
-    //     Map<String, Object> result = new LinkedHashMap<>();
-    //     try {
-    //         ensureIndex();
-    //         operations.delete(String.valueOf(id), ProductDoc.class);
-    //         refreshIndex();
-    //         result.put("deleted", true);
-    //         log.info("索引删除成功 id={}", id);
-    //     } catch (Exception e) {
-    //         // 索引不存在 / 文档本来就不在，对调用方都算「已删除」，不必让双写失败
-    //         log.warn("索引删除失败（视为已删除）id={} 原因={}", id, e.toString());
-    //         result.put("deleted", true);
-    //         result.put("warning", e.getMessage());
-    //     }
-    //     result.put("id", id);
-    //     result.put("servedBy", servedBy());
-    //     return result;
-    // }
-
     public Map<String, Object> stats() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("index", "product");
@@ -216,22 +176,6 @@ public class ProductSearchService {
             log.info("索引 product 不存在，已按 ProductDoc 的字段注解创建 mapping");
         }
     }
-
-    // /**
-    //  * 强制刷新索引，让刚写入的文档立刻可被搜索到（双写路径专用，已随双写停用）。
-    //  *
-    //  * ES 写入是「先写内存 buffer / translog，默认 1 秒后 refresh 才进 segment 可检索」，
-    //  * 双写是同步调用，写完马上要能搜到，所以显式 refresh 换确定性。
-    //  * CDC 是异步链路，延迟由消费位点决定，不需要每条都强制刷盘；
-    //  * 全量同步在结尾统一刷新一次即可（见 ProductSyncService）。
-    //  */
-    // private void refreshIndex() {
-    //     try {
-    //         operations.indexOps(ProductDoc.class).refresh();
-    //     } catch (Exception e) {
-    //         log.warn("索引刷新失败（不影响数据最终可见）原因={}", e.toString());
-    //     }
-    // }
 
     private NativeQuery buildQuery(String keyword, String category, long page, long size, String sort) {
         Query query = Query.of(q -> q.bool(b -> {
@@ -347,7 +291,7 @@ public class ProductSearchService {
         return m;
     }
 
-    /** 把 product-service 返回的商品视图转成索引文档（全量同步与双写共用） */
+    /** 把 product-service 返回的商品视图转成索引文档（全量同步使用） */
     public ProductDoc toDoc(Map<String, Object> body) {
         ProductDoc doc = new ProductDoc();
         doc.setId(toLong(body.get("id")));

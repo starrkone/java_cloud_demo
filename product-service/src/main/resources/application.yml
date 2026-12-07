@@ -8,17 +8,6 @@ spring:
     nacos:
       discovery:
         server-addr: 127.0.0.1:8848
-    sentinel:
-      transport:
-        dashboard: 127.0.0.1:8858
-      eager: true
-    openfeign:
-      client:
-        config:
-          default:
-            connect-timeout: 3000
-            read-timeout: 5000 # 双写是旁路动作，不能拖慢主写流程，超时给短一点
-            logger-level: basic
 
   # 数据源：只连自己的 cloud_product 库。
   # 这是商品的权威数据（source of truth），下单取价、扣库存都以这里为准，
@@ -43,18 +32,6 @@ mybatis-plus:
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
-
-# Phase 2「双写」配置 —— Phase 3 起停用，保留注释作回滚参考。
-# 索引改由 CDC 维护，product-service 不再发起 Feign 调用，也不再主动推索引。
-#
-# 让 Feign 走 Sentinel 代理，fallback 才会生效
-# feign:
-#   sentinel:
-#     enabled: true
-#
-# search:
-#   dual-write:
-#     enabled: ${SEARCH_DUAL_WRITE:false}
 
 # API 文档挂在 /api/product 前缀下，复用网关已有的 Path=/api/product/** 路由
 springdoc:
